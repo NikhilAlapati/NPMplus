@@ -26,6 +26,7 @@ If you don't need the web GUI of NPMplus, you may also have a look at caddy: htt
 - built-in auth_request support for the common auth providers, no advanced config needed
 - load balancing
 - OIDC login for the web UI
+- email notifications (failed and successful logins, TLS certificate renewal failures and expiry warnings, account security changes and more), administrators configure SMTP in the UI, every user picks the events they want to receive
 - multiple access lists per host and per location
 - security headers always sent, fingerprinting headers stripped, based on the OWASP secure headers project
 - hardened web UI itself: https, strict CSP, httpOnly cookie instead of local storage, rate limits and more
@@ -119,6 +120,27 @@ Bot detection challenges every request without a valid cookie, so clients which 
 1. Add `crowdsecurity/appsec-bot-challenge`, `crowdsecurity/appsec-bot-challenge-strict` or `crowdsecurity/appsec-bot-challenge-permissive` to the `COLLECTIONS` env, depending on your wanted threshold
 2. Uncomment `crowdsecurity/appsec-bot-*` in the acquisition file from step 3, the wildcard only matches appsec-configs you actually installed
 3. Restart crowdsec
+
+## Email notifications (optional)
+Administrators configure the SMTP server under Settings, Email in the UI, the connection can be verified and a test email sent right there. Alternatively, the configuration can be provided with envs (the UI configuration wins when both are set):
+```yaml
+- SMTP_HOST=smtp.example.com
+- SMTP_PORT=587
+- SMTP_SECURITY=starttls # none, starttls or tls (implicit, usually port 465)
+- SMTP_USERNAME=user@example.com # leave empty for no authentication
+- SMTP_PASSWORD=...
+- SMTP_FROM_EMAIL=npmplus@example.com
+- SMTP_FROM_NAME=NPMplus
+- SMTP_ALLOW_UNTRUSTED=false # accept untrusted TLS certificates of the SMTP server
+```
+
+Every user picks the events they want to receive in their profile (Edit profile), security relevant notifications (password changed, MFA changes, sessions revoked) can not be disabled:
+- Successful sign-ins (off by default) and failed sign-in attempts (on by default), failed attempts include the source IP and are summarized to at most one email per user per 15 minutes, sign-in attempts for unknown users do not send anything to prevent user enumeration
+- TLS certificate renewal failures of the periodic renewal and of manual renewals, plus expiry warnings for certificates close to expiry (`CERT_EXPIRY_WARNING_DAYS`, default 14, sent at most once per expiry date)
+- Password changed, MFA changes, sessions revoked, account disabled/enabled or role changes
+- New users and deleted users, and new NPMplus versions (off by default), all for admins
+
+The SMTP password is stored encrypted (AES-256-GCM) with a key file in `/data/npmplus/secret.key`, it is never returned by the API. Losing the key file only means the password needs to be re-entered.
 
 ## Use of php-fpm
 To set it per location: press the gear button, set the scheme to `path`, put in the path and paste the following in the new text field at the bottom, you need to adjust the last line:
