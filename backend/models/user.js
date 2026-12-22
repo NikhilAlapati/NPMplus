@@ -33,6 +33,8 @@ class User extends Model {
 
 	static tableName = "user";
 
+	static jsonAttributes = ["npmplus_notifications"];
+
 	static get relationMappings() {
 		return {
 			permissions: {
