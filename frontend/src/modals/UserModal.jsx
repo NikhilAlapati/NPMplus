@@ -2,8 +2,9 @@ import { ErrorMessage, Field, Form, Formik } from "formik";
 import { useRef, useState } from "react";
 import { deleteAvatar, uploadAvatar } from "src/api/backend";
 import { Alert, Button, Loading, Modal, showModal } from "src/components";
-import { useSetUser, useUser } from "src/hooks";
+import { useNotificationStatus, useSetUser, useUser } from "src/hooks";
 import { intl, T } from "src/locale";
+import { buildNotificationValues, notificationEvents, notificationGroups } from "src/modules/NotificationEvents";
 import { validateEmail, validateString } from "src/modules/Validations";
 import { showObjectSuccess } from "src/notifications";
 
@@ -14,6 +15,7 @@ const showUserModal = (id) => {
 const UserModal = ({ id, remove, close, formRef }) => {
 	const { data, isPending, error } = useUser(id);
 	const { data: currentUser, isPending: currentIsPending } = useUser("me");
+	const { data: notificationStatus } = useNotificationStatus();
 	const { mutateAsync: setUser } = useSetUser();
 	const [errorMsg, setErrorMsg] = useState(null);
 	const fileInput = useRef(null);
@@ -69,10 +71,11 @@ const UserModal = ({ id, remove, close, formRef }) => {
 						email: data?.email,
 						npmplusIsAdmin: data?.npmplusIsAdmin,
 						isDisabled: data?.isDisabled,
+						npmplusNotifications: buildNotificationValues(data?.npmplusNotifications, data?.npmplusIsAdmin),
 					}}
 					onSubmit={onSubmit}
 				>
-					{() => (
+					{({ values }) => (
 						<Form>
 							<div className="modal-body">
 								{errorMsg && (
@@ -170,6 +173,68 @@ const UserModal = ({ id, remove, close, formRef }) => {
 										)}
 									</Field>
 								</div>
+								{id !== "new" && (
+									<div className="my-3">
+										<h4 className="py-2">
+											<T id="user.email-notifications" />
+										</h4>
+										{notificationStatus && !notificationStatus.configured && (
+											<Alert variant="info" className="mb-3">
+												<T id="notification.not-configured" />
+											</Alert>
+										)}
+										{notificationGroups.map((group) => {
+											const events = notificationEvents.filter(
+												(event) =>
+													event.group === group.id &&
+													(!event.adminOnly || values.npmplusIsAdmin),
+											);
+											if (events.length === 0) return null;
+											return (
+												<div key={group.id}>
+													<h5 className="py-1 mb-1 text-secondary">
+														<T id={group.label} />
+													</h5>
+													<div className="divide-y mb-3">
+														{events.map((event) => (
+															<div key={event.key}>
+																<label
+																	className="row cursor-pointer"
+																	htmlFor={`notification-${event.key}`}
+																>
+																	<span className="col">
+																		<T id={`notification.${event.key}`} />
+																		<span className="text-secondary d-block small">
+																			<T id={`notification.${event.key}-hint`} />
+																		</span>
+																	</span>
+																	<span className="col-auto">
+																		<Field
+																			name={`npmplusNotifications.${event.key}`}
+																			type="checkbox"
+																		>
+																			{({ field }) => (
+																				<span className="form-check form-check-single form-switch">
+																					<input
+																						{...field}
+																						id={`notification-${event.key}`}
+																						className="form-check-input"
+																						type="checkbox"
+																						disabled={event.forced}
+																					/>
+																				</span>
+																			)}
+																		</Field>
+																	</span>
+																</label>
+															</div>
+														))}
+													</div>
+												</div>
+											);
+										})}
+									</div>
+								)}
 								{currentUser?.id !== data?.id ? (
 									<div className="my-3">
 										<h4 className="py-2">
