@@ -61,6 +61,11 @@
 			"default": false,
 			"example": true
 		},
+		"npmplus_notifications": {
+			"type": "object",
+			"description": "Email notification preferences",
+			"$ref": "notifications-object.json"
+		},
 		"npmplus_token_valid_after": {
 			"type": "integer",
 			"description": "Tokens issued at or before this unix time are rejected",

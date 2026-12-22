@@ -1,0 +1,65 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "notifications-object",
+	"title": "Email Notification Preferences",
+	"description": "Per user email notification preferences. Missing keys use the defaults from the event catalog, security related events can not be disabled.",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"login_success": {
+			"type": "boolean",
+			"description": "Email me when my account signs in",
+			"default": false
+		},
+		"login_failed": {
+			"type": "boolean",
+			"description": "Email me when sign-in attempts for my account fail",
+			"default": true
+		},
+		"password_changed": {
+			"type": "boolean",
+			"description": "Email me when my password is changed, can not be disabled",
+			"default": true
+		},
+		"mfa_changed": {
+			"type": "boolean",
+			"description": "Email me when two-factor authentication changes for my account, can not be disabled",
+			"default": true
+		},
+		"sessions_revoked": {
+			"type": "boolean",
+			"description": "Email me when my sessions are revoked, can not be disabled",
+			"default": true
+		},
+		"account_updated": {
+			"type": "boolean",
+			"description": "Email me when my account is disabled, enabled or my roles change",
+			"default": true
+		},
+		"cert_renew_failed": {
+			"type": "boolean",
+			"description": "Email me when a TLS certificate renewal fails",
+			"default": true
+		},
+		"cert_expiring_soon": {
+			"type": "boolean",
+			"description": "Email me when a TLS certificate is close to expiry",
+			"default": true
+		},
+		"user_created": {
+			"type": "boolean",
+			"description": "Email me when a new user is created, admins only",
+			"default": true
+		},
+		"user_deleted": {
+			"type": "boolean",
+			"description": "Email me when a user is deleted, admins only",
+			"default": true
+		},
+		"new_version_available": {
+			"type": "boolean",
+			"description": "Email me when a new NPMplus version is available, admins only",
+			"default": false
+		}
+	}
+}

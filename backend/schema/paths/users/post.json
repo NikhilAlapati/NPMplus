@@ -34,6 +34,9 @@
 						"is_disabled": {
 							"$ref": "../../components/user-object.json#/properties/is_disabled"
 						},
+						"npmplus_notifications": {
+							"$ref": "../../components/notifications-object.json"
+						},
 						"auth": {
 							"type": "object",
 							"description": "Auth Credentials",
