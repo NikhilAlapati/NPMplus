@@ -1,0 +1,86 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "smtp-object",
+	"title": "SMTP Object",
+	"description": "SMTP configuration object, the password itself is never returned",
+	"type": "object",
+	"required": [
+		"id",
+		"enabled",
+		"host",
+		"port",
+		"security",
+		"username",
+		"has_password",
+		"from_name",
+		"from_email",
+		"npmplus_allow_untrusted",
+		"source"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"id": {
+			"type": "integer",
+			"description": "Always 1",
+			"example": 1
+		},
+		"enabled": {
+			"type": "boolean",
+			"description": "Whether outgoing email is enabled",
+			"example": true
+		},
+		"host": {
+			"type": "string",
+			"description": "SMTP server host",
+			"example": "smtp.example.com"
+		},
+		"port": {
+			"type": "integer",
+			"description": "SMTP server port",
+			"minimum": 1,
+			"maximum": 65535,
+			"example": 587
+		},
+		"security": {
+			"type": "string",
+			"description": "Connection security mode",
+			"pattern": "^(none|starttls|tls)$",
+			"example": "starttls"
+		},
+		"username": {
+			"type": "string",
+			"description": "SMTP username, empty when no authentication is used",
+			"maxLength": 255,
+			"example": "user@example.com"
+		},
+		"has_password": {
+			"type": "boolean",
+			"description": "Whether a password is stored, the password itself is never returned",
+			"example": true
+		},
+		"from_name": {
+			"type": "string",
+			"description": "Sender display name",
+			"maxLength": 255,
+			"example": "NPMplus"
+		},
+		"from_email": {
+			"type": "string",
+			"description": "Sender email address",
+			"pattern": "@",
+			"maxLength": 255,
+			"example": "npmplus@example.com"
+		},
+		"npmplus_allow_untrusted": {
+			"type": "boolean",
+			"description": "Whether untrusted TLS certificates of the SMTP server are accepted",
+			"example": false
+		},
+		"source": {
+			"type": "string",
+			"description": "Where the configuration comes from",
+			"pattern": "^(db|env|none)$",
+			"example": "db"
+		}
+	}
+}

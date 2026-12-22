@@ -79,6 +79,10 @@
 			"description": "Endpoints for logging in via OIDC"
 		},
 		{
+			"name": "notifications",
+			"description": "Endpoints related to email notifications"
+		},
+		{
 			"name": "tokens",
 			"description": "Endpoints for managing authentication tokens"
 		},
@@ -371,6 +375,24 @@
 			},
 			"put": {
 				"$ref": "./paths/settings/setting_id/put.json"
+			}
+		},
+		"/notifications/status": {
+			"get": {
+				"$ref": "./paths/notifications/status/get.json"
+			}
+		},
+		"/notifications/smtp": {
+			"get": {
+				"$ref": "./paths/notifications/smtp/get.json"
+			},
+			"put": {
+				"$ref": "./paths/notifications/smtp/put.json"
+			}
+		},
+		"/notifications/smtp/verify": {
+			"post": {
+				"$ref": "./paths/notifications/smtp/verify/post.json"
 			}
 		},
 		"/tokens": {

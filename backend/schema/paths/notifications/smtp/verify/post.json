@@ -1,0 +1,81 @@
+{
+	"operationId": "verifySmtp",
+	"summary": "Verify the SMTP connection and optionally send a test email",
+	"tags": [
+		"notifications"
+	],
+	"security": [
+		{
+			"cookieAuth": []
+		}
+	],
+	"requestBody": {
+		"description": "SMTP Payload, all fields are optional and fall back to the saved configuration. Set email to also send a test email.",
+		"required": true,
+		"content": {
+			"application/json": {
+				"schema": {
+					"type": "object",
+					"additionalProperties": false,
+					"minProperties": 1,
+					"properties": {
+						"enabled": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/enabled"
+						},
+						"host": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/host"
+						},
+						"port": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/port"
+						},
+						"security": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/security"
+						},
+						"username": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/username"
+						},
+						"password": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/password"
+						},
+						"from_name": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/from_name"
+						},
+						"from_email": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/from_email"
+						},
+						"npmplus_allow_untrusted": {
+							"$ref": "../../../../components/smtp-payload.json#/properties/npmplus_allow_untrusted"
+						},
+						"email": {
+							"type": "string",
+							"description": "Address to send a test email to",
+							"pattern": "@",
+							"maxLength": 255,
+							"example": "me@example.com"
+						}
+					}
+				},
+				"example": {
+					"email": "me@example.com"
+				}
+			}
+		}
+	},
+	"responses": {
+		"200": {
+			"description": "200 response",
+			"content": {
+				"application/json": {
+					"examples": {
+						"default": {
+							"value": true
+						}
+					},
+					"schema": {
+						"type": "boolean"
+					}
+				}
+			}
+		}
+	}
+}

@@ -71,6 +71,7 @@ const envConfig = () => ({
 	from_name: process.env.SMTP_FROM_NAME || "NPMplus",
 	from_email: process.env.SMTP_FROM_EMAIL || "",
 	npmplus_allow_untrusted: truthy(process.env.SMTP_ALLOW_UNTRUSTED),
+	npmplus_enabled: true,
 });
 
 /**
@@ -118,7 +119,7 @@ const transportOptions = (config) => ({
  */
 const getTransporter = async () => {
 	const config = await getSmtpConfig();
-	if (!config.host) return null;
+	if (!config.host || !config.npmplus_enabled) return null;
 
 	const fingerprint = JSON.stringify([
 		config.host,
@@ -407,6 +408,50 @@ const internalEmail = {
 	EVENTS,
 
 	getSmtpConfig,
+
+	/**
+	 * The SMTP configuration as shown to administrators, without the password itself.
+	 *
+	 * @returns {Promise<Object>}
+	 */
+	getPublicConfig: async () => {
+		const config = await getSmtpConfig();
+		return {
+			id: 1,
+			enabled: Boolean(config.npmplus_enabled),
+			host: config.host || "",
+			port: config.port,
+			security: config.security,
+			username: config.username || "",
+			has_password: Boolean(config.password),
+			from_name: config.from_name || "",
+			from_email: config.from_email || "",
+			npmplus_allow_untrusted: Boolean(config.npmplus_allow_untrusted),
+			source: config.source,
+		};
+	},
+
+	/**
+	 * Updates the stored SMTP configuration. An omitted password keeps the stored one,
+	 * an empty password clears it. Passwords are encrypted at rest.
+	 *
+	 * @param   {Object}  data
+	 * @returns {Promise<Object>} the public configuration
+	 */
+	updateSmtpConfig: async (data) => {
+		let row = await smtpModel.query().findById(1);
+		if (!row) row = await smtpModel.query().insertAndFetch({ id: 1 });
+
+		const { enabled, password, ...rest } = data;
+		const patch = { ...rest };
+		if (enabled !== undefined) patch.npmplus_enabled = enabled;
+		if (password !== undefined) {
+			patch.password = password === "" ? "" : await secret.encrypt(password);
+		}
+
+		await smtpModel.query().patch(patch).where("id", 1);
+		return internalEmail.getPublicConfig();
+	},
 
 	/**
 	 * Verifies connectivity, optionally against a candidate configuration instead of the

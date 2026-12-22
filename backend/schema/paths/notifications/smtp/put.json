@@ -1,0 +1,46 @@
+{
+	"operationId": "updateSmtpConfig",
+	"summary": "Update the SMTP configuration",
+	"tags": [
+		"notifications"
+	],
+	"security": [
+		{
+			"cookieAuth": []
+		}
+	],
+	"requestBody": {
+		"description": "SMTP Payload",
+		"required": true,
+		"content": {
+			"application/json": {
+				"schema": {
+					"$ref": "../../../components/smtp-payload.json"
+				},
+				"example": {
+					"enabled": true,
+					"host": "smtp.example.com",
+					"port": 587,
+					"security": "starttls",
+					"username": "user@example.com",
+					"password": "hunter2",
+					"from_name": "NPMplus",
+					"from_email": "npmplus@example.com",
+					"npmplus_allow_untrusted": false
+				}
+			}
+		}
+	},
+	"responses": {
+		"200": {
+			"description": "200 response",
+			"content": {
+				"application/json": {
+					"schema": {
+						"$ref": "../../../components/smtp-object.json"
+					}
+				}
+			}
+		}
+	}
+}

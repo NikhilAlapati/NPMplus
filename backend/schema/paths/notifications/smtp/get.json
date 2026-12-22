@@ -1,0 +1,41 @@
+{
+	"operationId": "getSmtpConfig",
+	"summary": "Get the SMTP configuration",
+	"tags": [
+		"notifications"
+	],
+	"security": [
+		{
+			"cookieAuth": []
+		}
+	],
+	"responses": {
+		"200": {
+			"description": "200 response",
+			"content": {
+				"application/json": {
+					"examples": {
+						"default": {
+							"value": {
+								"id": 1,
+								"enabled": true,
+								"host": "smtp.example.com",
+								"port": 587,
+								"security": "starttls",
+								"username": "user@example.com",
+								"has_password": true,
+								"from_name": "NPMplus",
+								"from_email": "npmplus@example.com",
+								"npmplus_allow_untrusted": false,
+								"source": "db"
+							}
+						}
+					},
+					"schema": {
+						"$ref": "../../../components/smtp-object.json"
+					}
+				}
+			}
+		}
+	}
+}
