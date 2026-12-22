@@ -10,6 +10,7 @@ import userModel from "../models/user.js";
 import userPermissionModel from "../models/user_permission.js";
 import pjson from "../package.json" with { type: "json" };
 import internalAuditLog from "./audit-log.js";
+import internalEmail from "./email.js";
 
 const avatarExts = ["png", "jpg", "gif", "webp"];
 
@@ -86,6 +87,8 @@ const internalUser = {
 			object_type: "user",
 			meta: user,
 		});
+
+		void internalEmail.notifyUserCreated({ user, byUserId: access.token.getUserId(0) });
 
 		return user;
 	},
@@ -204,6 +207,19 @@ const internalUser = {
 		if (data.is_disabled) await sessionModel.query().where("user_id", existingUser.id).delete();
 		const user = await internalUser.get(access, { id: data.id });
 
+		// Notify the user when an admin changed their account state, not when they change things themselves
+		const adminChanged =
+			data.npmplus_is_admin !== undefined && data.npmplus_is_admin !== existingUser.npmplus_is_admin;
+		const disabledChanged = data.is_disabled !== undefined && data.is_disabled !== existingUser.is_disabled;
+		if ((adminChanged || disabledChanged) && existingUser.id !== access.token.getUserId(0)) {
+			void internalEmail.notifyAccountUpdated({
+				userId: existingUser.id,
+				byUserId: access.token.getUserId(0),
+				disabled: data.is_disabled ?? existingUser.is_disabled,
+				admin: data.npmplus_is_admin ?? existingUser.npmplus_is_admin,
+			});
+		}
+
 		await internalAuditLog.add(access, {
 			action: "updated",
 			object_type: "user",
@@ -288,6 +304,8 @@ const internalUser = {
 			meta: user,
 		});
 
+		void internalEmail.notifyUserDeleted({ user, byUserId: access.token.getUserId(0) });
+
 		return user;
 	},
 
@@ -314,7 +332,7 @@ const internalUser = {
 	 * @param  {Boolean} [data.keep_sessions]
 	 * @return {Promise}
 	 */
-	setPassword: async (access, data) => {
+	setPassword: async (access, data, ip) => {
 		access.canUser(data.id);
 
 		const user = await internalUser.get(access, { id: data.id });
@@ -371,6 +389,8 @@ const internalUser = {
 				sessions_revoked: !data.keep_sessions,
 			},
 		});
+
+		void internalEmail.notifyPasswordChanged({ userId: user.id, ip });
 
 		return true;
 	},
@@ -440,7 +460,7 @@ const internalUser = {
 		return true;
 	},
 
-	revokeSessions: async (access, userId) => {
+	revokeSessions: async (access, userId, ip) => {
 		access.canUser(userId);
 		const user = await userModel
 			.query()
@@ -456,6 +476,8 @@ const internalUser = {
 				sessions_revoked: true,
 			},
 		});
+
+		void internalEmail.notifySessionsRevoked({ userId: user.id, ip });
 
 		return true;
 	},

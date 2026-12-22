@@ -1,11 +1,13 @@
 import { remoteVersion as logger } from "../logger.js";
 import pjson from "../package.json" with { type: "json" };
+import internalEmail from "./email.js";
 
 const internalRemoteVersion = {
 	cache_timeout: 1000 * 60 * 60, // 1 hour
 	retry_timeout: 1000 * 60 * 6, // 6 minutes
 	last_result: null,
 	next_fetch_time: 0,
+	lastNotifiedVersion: null,
 
 	/**
 	 * Fetch the latest version info, using a cached result if within the cache timeout period.
@@ -30,6 +32,18 @@ const internalRemoteVersion = {
 
 				internalRemoteVersion.last_result = data;
 				internalRemoteVersion.next_fetch_time = Date.now() + internalRemoteVersion.cache_timeout;
+
+				// Notify opted in admins about a new version, at most once per version
+				const latestVersion = data.tag_name;
+				if (
+					latestVersion &&
+					pjson.version < latestVersion &&
+					pjson.version.length >= 13 &&
+					internalRemoteVersion.lastNotifiedVersion !== latestVersion
+				) {
+					internalRemoteVersion.lastNotifiedVersion = latestVersion;
+					void internalEmail.notifyNewVersion({ current: pjson.version, latest: latestVersion });
+				}
 			}
 		} catch (error) {
 			logger.error("Failed to fetch remote version:", error.message);

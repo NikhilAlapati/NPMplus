@@ -3,6 +3,7 @@ import sessionModel from "../models/session.js";
 import userModel from "../models/user.js";
 import internalAuditLog from "./audit-log.js";
 import backupCodes from "./backup-codes.js";
+import internalEmail from "./email.js";
 import totp from "./totp.js";
 import internalUser from "./user.js";
 
@@ -57,6 +58,7 @@ const internalMfa = {
 	 */
 	enableTotp: async (access, userId, code, keepSessions) => {
 		await totp.enable(access, userId, code, keepSessions);
+		void internalEmail.notifyMfaChanged({ userId, action: "enabled" });
 		return {
 			backup_codes: (await internalMfa.ensureBackupCodes(userId))?.backup_codes ?? null,
 			sessions_revoked: !keepSessions,
@@ -85,6 +87,7 @@ const internalMfa = {
 		await totp.disable(access, userId, false, async (trx) => {
 			if (!(await internalMfa.isAnyEnabled(userId, trx))) await backupCodes.delete(userId, trx);
 		});
+		void internalEmail.notifyMfaChanged({ userId, action: "disabled" });
 	},
 
 	/**
@@ -126,6 +129,8 @@ const internalMfa = {
 		}
 
 		await totp.disable(access, userId, true, (trx) => backupCodes.delete(userId, trx));
+
+		void internalEmail.notifyMfaChanged({ userId, action: "reset by an administrator" });
 
 		await internalAuditLog.add(access, {
 			action: "updated",
@@ -179,6 +184,8 @@ const internalMfa = {
 				sessions_revoked: !keepSessions,
 			},
 		});
+
+		void internalEmail.notifyMfaChanged({ userId, action: "backup codes regenerated" });
 
 		return { backup_codes: plain, sessions_revoked: !keepSessions };
 	},

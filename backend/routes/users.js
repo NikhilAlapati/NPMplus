@@ -172,10 +172,14 @@ router
 				expires: new Date(data.expires),
 			});
 		}
-		const result = await internalUser.setPassword(res.locals.access, {
-			...res.locals.body,
-			id: Number(res.locals.params.user_id),
-		});
+		const result = await internalUser.setPassword(
+			res.locals.access,
+			{
+				...res.locals.body,
+				id: Number(res.locals.params.user_id),
+			},
+			res.locals.access.client.ip,
+		);
 		res.status(200).send(result);
 	});
 
@@ -340,7 +344,11 @@ router
 	 * Revoke all of a user's sessions (self or admin)
 	 */
 	.delete(jwtdecode, userIdFromMe, validate, async (_, res) => {
-		await internalUser.revokeSessions(res.locals.access, Number(res.locals.params.user_id));
+		await internalUser.revokeSessions(
+			res.locals.access,
+			Number(res.locals.params.user_id),
+			res.locals.access.client.ip,
+		);
 		if (Number(res.locals.params.user_id) === res.locals.access.token.getUserId(0)) {
 			res.clearCookie("__Host-Http-token", {
 				httpOnly: true,

@@ -7,6 +7,7 @@ import sessionModel from "../models/session.js";
 import TokenModel from "../models/token.js";
 import userModel from "../models/user.js";
 import internalAuditLog from "./audit-log.js";
+import internalEmail from "./email.js";
 import mfa from "./mfa.js";
 import totp from "./totp.js";
 
@@ -32,6 +33,7 @@ export default {
 
 		if (!user) {
 			await hash(data.secret);
+			void internalEmail.notifyLoginFailed({ email: data.identity.toLowerCase(), ip: client?.ip });
 			throw new errs.PermissionError("Invalid email or password", "error.invalid-auth");
 		}
 
@@ -39,11 +41,13 @@ export default {
 
 		if (!auth) {
 			await hash(data.secret);
+			void internalEmail.notifyLoginFailed({ user, ip: client?.ip });
 			throw new errs.PermissionError("Invalid email or password", "error.invalid-auth");
 		}
 
 		const valid = await auth.verifyPassword(data.secret);
 		if (!valid) {
+			void internalEmail.notifyLoginFailed({ user, ip: client?.ip });
 			throw new errs.PermissionError("Invalid email or password", "error.invalid-auth");
 		}
 
@@ -57,6 +61,7 @@ export default {
 			if (data.code) {
 				const validCode = await mfa.verifyForLogin(user.id, data.code);
 				if (!validCode) {
+					void internalEmail.notifyLoginFailed({ user, ip: client?.ip });
 					throw new errs.PermissionError("Invalid verification code", "error.invalid-code");
 				}
 			} else {
@@ -107,6 +112,8 @@ export default {
 			});
 		}
 
+		void internalEmail.notifyLoginSuccess({ user, ip: client?.ip });
+
 		return {
 			token: signed.token,
 			expires: signed.expires,
@@ -125,6 +132,7 @@ export default {
 		const user = await userModel.query().where("email", data.identity).andWhere("is_disabled", 0).first();
 
 		if (!user) {
+			void internalEmail.notifyLoginFailed({ email: data.identity, ip: client?.ip });
 			throw new errs.PermissionError("Invalid email or password");
 		}
 
@@ -160,6 +168,8 @@ export default {
 			...client,
 			expires_on: signed.expires.slice(0, 19).replace("T", " "),
 		});
+
+		void internalEmail.notifyLoginSuccess({ user, ip: client?.ip });
 
 		return {
 			token: signed.token,
@@ -264,6 +274,7 @@ export default {
 		// Verify TOTP code
 		if (!(await mfa.verifyForLogin(userId, code))) {
 			consumedChallenges.delete(tokenData.jti);
+			void internalEmail.notifyLoginFailed({ userId, ip: client?.ip });
 			throw new errs.PermissionError("Invalid verification code", "error.invalid-code");
 		}
 
@@ -281,6 +292,8 @@ export default {
 			...client,
 			expires_on: signed.expires.slice(0, 19).replace("T", " "),
 		});
+
+		void internalEmail.notifyLoginSuccess({ userId, ip: client?.ip });
 
 		return {
 			token: signed.token,

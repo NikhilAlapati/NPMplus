@@ -21,6 +21,7 @@ import streamModel from "../models/stream.js";
 import pjson from "../package.json" with { type: "json" };
 import { compiledSchema } from "../schema/index.js";
 import internalAuditLog from "./audit-log.js";
+import internalEmail from "./email.js";
 import internalNginx from "./nginx.js";
 
 const cnPattern = /\bCN=(?<cn>[^\n]+)/iu;
@@ -41,6 +42,10 @@ const getNiceName = (domainNames) => {
 const internalCertificate = {
 	allowedSslFiles: ["certificate", "certificate_key"],
 	intervalTimeout: 1000 * 60 * 60 * Number.parseInt(process.env.CERTBOT_RUN_INTERVAL, 10),
+	// Certbot renews certificates when they are within this many days of expiry
+	renewalWindowDays: 30,
+	// Certificates within this many days of expiry trigger an email notification
+	expiryWarningDays: Number.parseInt(process.env.CERT_EXPIRY_WARNING_DAYS, 10) || 14,
 	interval: null,
 	intervalProcessing: false,
 
@@ -66,7 +71,26 @@ const internalCertificate = {
 		internalCertificate.intervalProcessing = true;
 		logger.info("Renewing Certbot TLS certs close to expiry...");
 
+		const formatExpiry = (unixSeconds) => new Date(unixSeconds * 1000).toISOString().slice(0, 19).replace("T", " ");
+		const daysLeft = (expiresOn) =>
+			Math.floor((new Date(`${expiresOn.replace(" ", "T")}Z`) - Date.now()) / 86_400_000);
+
 		try {
+			// Record the current expiry of letsencrypt certificates, so renewals that
+			// did not change anything can be reported as failed
+			const before = new Map();
+			for (const certificate of await certificateModel.query().where("provider", "letsencrypt")) {
+				try {
+					const certInfo = await internalCertificate.getCertificateInfoFromFile(
+						`/data/tls/certbot/live/npm-${certificate.id}/fullchain.pem`,
+					);
+					before.set(certificate.id, formatExpiry(certInfo.dates.to));
+				} catch (err) {
+					// Don't want to stop the train here, just log the error
+					logger.error(err);
+				}
+			}
+
 			try {
 				const result = await utils.execFile("certbot", [
 					"--config",
@@ -88,20 +112,45 @@ const internalCertificate = {
 				logger.error(err);
 			}
 
-			for (const certificate of await certificateModel.query().where("provider", "letsencrypt")) {
+			const certificates = await certificateModel.query();
+			for (const certificate of certificates) {
 				try {
-					const certInfo = await internalCertificate.getCertificateInfoFromFile(
-						`/data/tls/certbot/live/npm-${certificate.id}/fullchain.pem`,
-					);
+					let expiresOn = certificate.expires_on;
 
-					await certificateModel
-						.query()
-						.where("id", certificate.id)
-						.andWhere("provider", "letsencrypt")
-						.patch({
-							nice_name: getNiceName(certificate.domain_names),
-							expires_on: new Date(certInfo.dates.to * 1000).toISOString().slice(0, 19).replace("T", " "),
+					if (certificate.provider === "letsencrypt") {
+						const certInfo = await internalCertificate.getCertificateInfoFromFile(
+							`/data/tls/certbot/live/npm-${certificate.id}/fullchain.pem`,
+						);
+						expiresOn = formatExpiry(certInfo.dates.to);
+
+						await certificateModel
+							.query()
+							.where("id", certificate.id)
+							.andWhere("provider", "letsencrypt")
+							.patch({
+								nice_name: getNiceName(certificate.domain_names),
+								expires_on: expiresOn,
+							});
+
+						// The certificate was due for renewal but its expiry did not change
+						const oldExpiry = before.get(certificate.id);
+						if (
+							oldExpiry &&
+							oldExpiry === expiresOn &&
+							daysLeft(expiresOn) <= internalCertificate.renewalWindowDays
+						) {
+							void internalEmail.notifyCertRenewFailed({
+								certificate: { ...certificate, expires_on: expiresOn },
+								error: "The certificate was due for renewal but its expiry did not change",
+							});
+						}
+					}
+
+					if (expiresOn && daysLeft(expiresOn) <= internalCertificate.expiryWarningDays) {
+						void internalEmail.notifyCertExpiringSoon({
+							certificate: { ...certificate, expires_on: expiresOn },
 						});
+					}
 				} catch (err) {
 					// Don't want to stop the train here, just log the error
 					logger.error(err);
@@ -723,7 +772,12 @@ const internalCertificate = {
 		const certificate = await internalCertificate.get(access, data);
 
 		if (certificate.provider === "letsencrypt") {
-			await internalCertificate.renewCertbot(certificate);
+			try {
+				await internalCertificate.renewCertbot(certificate);
+			} catch (err) {
+				void internalEmail.notifyCertRenewFailed({ certificate, error: err.message, dedupe: false });
+				throw err;
+			}
 			const certInfo = await internalCertificate.getCertificateInfoFromFile(
 				`/data/tls/certbot/live/npm-${certificate.id}/fullchain.pem`,
 			);

@@ -1,4 +1,3 @@
-import dayjs from "dayjs";
 import { Liquid } from "liquidjs";
 import nodemailer from "nodemailer";
 import errs from "../lib/error.js";
@@ -38,8 +37,10 @@ const truthyPattern = /^(?:1|true|yes|on)$/iu;
 const loginFailWindow = 15 * 60 * 1000;
 const loginFailures = new Map(); // user_id -> { count, ips: Set, lastSentAt }
 
-// Certificates are warned about at most once per expiry date
+// Certificates are warned about at most once per expiry date, and failed renewals
+// of the periodic timer are reported at most once per expiry date as well
 const expiringWarned = new Map(); // certificate_id -> expires_on
+const renewFailedWarned = new Map(); // certificate_id -> expires_on
 
 // Generic throttle: at most one email per event and recipient within this period
 const throttlePeriod = 60 * 1000;
@@ -185,7 +186,7 @@ const resolveRecipients = async (event, context) => {
 	if (def.admins) {
 		const users = await userModel.query();
 		for (const user of users) {
-			if (user.roles?.includes("admin") && !user.is_disabled) add(user);
+			if (user.npmplus_is_admin && !user.is_disabled) add(user);
 		}
 	}
 
@@ -254,7 +255,7 @@ const buildMessage = (event, context) => {
 				{ label: "User", value: userName },
 				{ label: "Changed by", value: context.by || "unknown" },
 				{ label: "Disabled", value: context.disabled ? "yes" : "no" },
-				{ label: "Roles", value: (context.roles || []).join(", ") || "none" },
+				{ label: "Administrator", value: context.admin ? "yes" : "no" },
 				{ label: "Time", value: at },
 			);
 			break;
@@ -273,7 +274,7 @@ const buildMessage = (event, context) => {
 			data.title = "TLS certificate expiring soon";
 			data.rows.push(
 				{ label: "Domains", value: context.nice_name },
-				{ label: "Expires", value: `${context.expires_on} (in ${context.days} days)` },
+				{ label: "Expires", value: `${context.expires_on} (${context.when})` },
 				{ label: "Time", value: at },
 			);
 			break;
@@ -354,20 +355,32 @@ const notify = async (event, context) => {
 		const def = EVENTS[event];
 		if (!def) throw new errs.InternalValidationError(`Unknown email event: ${event}`);
 
+		// Resolve the affected user when only an id or email is known
+		if (!context.user) {
+			context.user = await resolveUser(context);
+		}
+
+		// Resolve the acting user when only an id is known
+		if (context.byUserId && !context.by) {
+			const actor = await userModel.query().findById(context.byUserId);
+			context.by = actor?.name || "unknown";
+		}
+
 		let recipients = await resolveRecipients(event, context);
 		if (recipients.length === 0) return;
 
 		// Per recipient throttle, except for aggregated events which handle their own pacing
 		if (!def.aggregate) {
 			const now = Date.now();
-			const stillThrottled = recipients.filter((recipient) => {
+			const sendTo = [];
+			for (const recipient of recipients) {
 				const key = `${recipient.id}:${event}`;
-				if ((throttled.get(key) || 0) > now) return true;
+				if ((throttled.get(key) || 0) > now) continue; // still throttled
 				throttled.set(key, now + throttlePeriod);
-				return false;
-			});
-			if (stillThrottled.length === 0) return;
-			recipients = stillThrottled;
+				sendTo.push(recipient);
+			}
+			if (sendTo.length === 0) return;
+			recipients = sendTo;
 		}
 
 		const { subject, data } = buildMessage(event, context);
@@ -543,16 +556,19 @@ const internalEmail = {
 
 	notifySessionsRevoked: ({ user, userId, ip }) => fire("sessions_revoked", { user, userId, ip }),
 
-	notifyAccountUpdated: ({ user, userId, by, disabled, roles }) =>
-		fire("account_updated", { user, userId, by, disabled, roles }),
+	notifyAccountUpdated: ({ user, userId, byUserId, disabled, admin }) =>
+		fire("account_updated", { user, userId, byUserId, disabled, admin }),
 
-	notifyCertRenewFailed: ({ certificate, error }) =>
+	notifyCertRenewFailed: ({ certificate, error, dedupe = true }) => {
+		if (dedupe && renewFailedWarned.get(certificate.id) === certificate.expires_on) return;
+		renewFailedWarned.set(certificate.id, certificate.expires_on);
 		fire("cert_renew_failed", {
 			ownerUserId: certificate.owner_user_id,
 			nice_name: certificate.nice_name,
 			expires_on: certificate.expires_on,
 			error,
-		}),
+		});
+	},
 
 	/**
 	 * Warns about a certificate nearing expiry, at most once per expiry date.
@@ -560,16 +576,17 @@ const internalEmail = {
 	notifyCertExpiringSoon: ({ certificate }) => {
 		if (expiringWarned.get(certificate.id) === certificate.expires_on) return;
 		expiringWarned.set(certificate.id, certificate.expires_on);
+		const days = Math.floor((new Date(`${certificate.expires_on.replace(" ", "T")}Z`) - Date.now()) / 86_400_000);
 		fire("cert_expiring_soon", {
 			ownerUserId: certificate.owner_user_id,
 			nice_name: certificate.nice_name,
 			expires_on: certificate.expires_on,
-			days: dayjs(certificate.expires_on).diff(dayjs(), "day"),
+			when: days > 0 ? `in ${days} days` : "already expired",
 		});
 	},
 
-	notifyUserCreated: ({ user, by }) => fire("user_created", { user, by }),
-	notifyUserDeleted: ({ user, by }) => fire("user_deleted", { user, by }),
+	notifyUserCreated: ({ user, byUserId }) => fire("user_created", { user, byUserId }),
+	notifyUserDeleted: ({ user, byUserId }) => fire("user_deleted", { user, byUserId }),
 	notifyNewVersion: ({ current, latest }) => fire("new_version_available", { current, latest }),
 };
 

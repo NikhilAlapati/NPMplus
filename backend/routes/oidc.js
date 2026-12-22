@@ -10,6 +10,7 @@ import {
 	randomPKCECodeVerifier,
 	randomState,
 } from "openid-client";
+import internalEmail from "../internal/email.js";
 import internalToken from "../internal/token.js";
 import errs from "../lib/error.js";
 import validate from "../lib/express/validate.js";
@@ -128,6 +129,7 @@ router
 	 * Oauth Authorization Code flow callback
 	 */
 	.get(async (req, res) => {
+		let claims = null;
 		try {
 			if (
 				!["code_verifier", "state", "nonce"].every(
@@ -156,7 +158,7 @@ router
 
 			const idTokenClaims = tokens.claims();
 
-			let claims = idTokenClaims;
+			claims = idTokenClaims;
 			if (!idTokenClaims.email) {
 				const userinfo = await fetchUserInfo(config, tokens.access_token, idTokenClaims.sub);
 				claims = { ...idTokenClaims, ...userinfo };
@@ -221,6 +223,9 @@ router
 				`Callback error: ${err.message}`,
 				err.cause?.message ?? err.cause?.status ?? JSON.stringify(err.cause) ?? "",
 			);
+			if (claims?.email) {
+				void internalEmail.notifyLoginFailed({ email: claims.email.toLowerCase().trim(), ip: req.ip });
+			}
 			res.cookie("__Host-npmplus_oidc_no_redirect", "true", {
 				secure: true,
 				sameSite: "Strict",
